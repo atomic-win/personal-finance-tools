@@ -8,7 +8,18 @@ import {
 } from '@/components/ui/tooltip';
 import type { DatedValue } from '@/features/schedule-fa-a3/lib/calculations';
 
-export default function A3TableValueCell({ values }: { values: DatedValue[] }) {
+export default function A3TableValueCell({
+	values,
+}: {
+	values: DatedValue[] | null;
+}) {
+	if (values === null) {
+		return (
+			<TableCell className='text-right text-muted-foreground'>
+				Unavailable
+			</TableCell>
+		);
+	}
 	if (values.length === 0) {
 		return <TableCell className='text-right'>₹0</TableCell>;
 	}

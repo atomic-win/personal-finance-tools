@@ -26,7 +26,7 @@ export type RowItem = {
 	initials: DatedValue[];
 	peaks: DatedValue[];
 	closings: DatedValue[];
-	dividends: DatedValue[];
+	dividends: DatedValue[] | null;
 	saleProceeds: DatedValue[];
 };
 
@@ -105,8 +105,10 @@ function calculateRowItemsForOneSymbol(
 		(p) => p.date >= calendarYearStart && p.date <= calendarYearEnd
 	);
 
-	const dividendsInYear = stock.dividends.filter(
-		(d) => d.date >= calendarYearStart && d.date <= calendarYearEnd
+	const dividendCandidates = stock.dividends?.filter((d) =>
+		d.paymentDate
+			? d.paymentDate >= calendarYearStart && d.paymentDate <= calendarYearEnd
+			: d.exDate <= calendarYearEnd
 	);
 
 	if (dailyPricesInYear.length === 0) {
@@ -162,6 +164,7 @@ function calculateRowItemsForOneSymbol(
 		const peaks: DatedValue[] = [];
 		const closings: DatedValue[] = [];
 		const dividends: DatedValue[] = [];
+		let dividendsAvailable = stock.dividends !== null;
 		const saleProceeds: DatedValue[] = [];
 
 		while (buy.units > 0) {
@@ -187,6 +190,28 @@ function calculateRowItemsForOneSymbol(
 
 			buy.units -= matchedUnits;
 			sell.units -= matchedUnits;
+
+			// A payment can arrive after the shares were sold, even in a later year.
+			for (const dividend of dividendCandidates ?? []) {
+				if (buy.date >= dividend.exDate || dividend.exDate > sell.date)
+					continue;
+				const { paymentDate, currency, amount } = dividend;
+				if (!paymentDate || currency !== stock.currency) {
+					dividendsAvailable = false;
+					continue;
+				}
+				const exchangeRate = findPreviousMonthEndRate(rates, paymentDate);
+				if (!exchangeRate) {
+					dividendsAvailable = false;
+					continue;
+				}
+				dividends.push({
+					date: paymentDate,
+					units: amount * matchedUnits,
+					price: 1,
+					exchangeRate,
+				});
+			}
 
 			if (sell.date < calendarYearStart) {
 				continue; // This sale doesn't affect Schedule FA for the year
@@ -222,17 +247,6 @@ function calculateRowItemsForOneSymbol(
 				exchangeRate: findRate(rates, peak.date),
 			});
 
-			for (const dividend of dividendsInYear) {
-				if (dividend.date >= buy.date && dividend.date < sell.date) {
-					dividends.push({
-						date: dividend.date,
-						units: dividend.amount * matchedUnits,
-						price: 1,
-						exchangeRate: findPreviousMonthEndRate(rates, dividend.date),
-					});
-				}
-			}
-
 			if (sell.date <= calendarYearEnd) {
 				saleProceeds.push({
 					date: sell.date,
@@ -250,6 +264,9 @@ function calculateRowItemsForOneSymbol(
 			}
 		}
 
+		if (initials.length === 0 && dividends.length === 0 && dividendsAvailable)
+			continue;
+
 		rows.push({
 			countryNameAndCode: `${stock.country} — ${stock.countryCode}`,
 			nameOfEntity: stock.name,
@@ -263,7 +280,7 @@ function calculateRowItemsForOneSymbol(
 			initials,
 			peaks,
 			closings,
-			dividends,
+			dividends: dividendsAvailable ? dividends : null,
 			saleProceeds,
 		});
 	}
@@ -279,7 +296,9 @@ function combineRows(rows: RowItem[]): RowItem {
 		initials: flattenDatedValues(rows.map((r) => r.initials)),
 		peaks: flattenDatedValues(rows.map((r) => r.peaks)),
 		closings: flattenDatedValues(rows.map((r) => r.closings)),
-		dividends: flattenDatedValues(rows.map((r) => r.dividends)),
+		dividends: rows.some((r) => r.dividends === null)
+			? null
+			: flattenDatedValues(rows.map((r) => r.dividends ?? [])),
 		saleProceeds: flattenDatedValues(rows.map((r) => r.saleProceeds)),
 	};
 }
@@ -313,13 +332,14 @@ function findRate(rates: ExchangeRate[], date: string): ExchangeRate {
 function findPreviousMonthEndRate(
 	rates: ExchangeRate[],
 	date: string
-): ExchangeRate {
+): ExchangeRate | null {
 	// biome-ignore lint/style/noNonNullAssertion: we already check for valid dates above
 	const lastDayOfPrevMonth = DateTime.fromISO(date)
 		.startOf('month')
 		.minus({ days: 1 })
 		.toISODate()!;
-	return findRate(rates, lastDayOfPrevMonth);
+	const rate = findRate(rates, lastDayOfPrevMonth);
+	return rate.date <= lastDayOfPrevMonth ? rate : null;
 }
 
 function flattenDatedValues(values: DatedValue[][]): DatedValue[] {

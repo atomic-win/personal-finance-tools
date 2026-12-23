@@ -8,6 +8,15 @@ export type Transaction = {
 	remarks: string;
 };
 
+export type Dividend = {
+	declarationDate: string | null;
+	exDate: string;
+	recordDate: string | null;
+	paymentDate: string | null;
+	amount: number;
+	currency: string;
+};
+
 export type StockData = {
 	symbol: string;
 	name: string;
@@ -20,7 +29,7 @@ export type StockData = {
 	state: string;
 	zip: string;
 	dailyPrices: { date: string; price: number }[];
-	dividends: { date: string; amount: number }[];
+	dividends: Dividend[] | null;
 };
 
 export type ExchangeRate = {

@@ -19,6 +19,7 @@ A web application providing calculators and analysis tools for personal finance 
 - **Calculators** — Fixed Deposit, Recurring Deposit, SIP, and SWP return calculators.
 - **Investment Analysis** — Price history, CAGR, SIP, and SWP analysis for Indian mutual funds and global stock market indexes (Nifty 50, Sensex, S&P 500, NASDAQ 100 and more), compared in the currency of your choice (uses Web Workers for heavy computation).
 - **ITR Schedule FA / A3** — Generate Schedule FA (Foreign Assets) and Schedule A3 for Indian income tax returns.
+  - Dividend details use EODHD demo data (limited symbol coverage). Eligibility uses the ex-date; gross dividends are grouped by payment year and converted at the previous month-end SBI TT buying rate. Verify unavailable amounts against your broker statement.
 
 ## Getting Started
 

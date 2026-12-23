@@ -8,7 +8,7 @@ export function useStockInfoQueries(symbols: string[]) {
 			queryKey: ['stock-info', symbol],
 			queryFn: () => fetchStockInfo({ data: { symbol } }) as Promise<StockData>,
 			enabled: !!symbol,
-			staleTime: Infinity,
+			staleTime: 60 * 60 * 1000,
 			select: (data: StockData) => ({
 				...data,
 				symbol: symbol.toUpperCase(),
