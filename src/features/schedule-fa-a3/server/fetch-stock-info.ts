@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { DateTime } from 'luxon';
 import YahooFinance from 'yahoo-finance2';
 import { z } from 'zod';
+import type { Dividend } from '@/features/schedule-fa-a3/lib/types';
 
 const yf = new YahooFinance();
 
@@ -21,11 +22,7 @@ export const fetchStockInfo = createServerFn({ method: 'GET' })
 				modules: ['price', 'quoteType', 'summaryProfile'],
 			}),
 			yf.chart(symbol, { period1: '2000-01-01', period2: today }),
-			yf.chart(symbol, {
-				period1: '2000-01-01',
-				period2: today,
-				events: 'div',
-			}),
+			fetchDividends(symbol),
 		]);
 
 		const price = quoteSummary.price;
@@ -35,11 +32,6 @@ export const fetchStockInfo = createServerFn({ method: 'GET' })
 		const dailyPrices = (chartData.quotes ?? []).map((q) => ({
 			date: formatDate(q.date),
 			price: q.close ?? 0,
-		}));
-
-		const dividends = (dividendChart.events?.dividends ?? []).map((d) => ({
-			date: formatDate(d.date),
-			amount: d.amount,
 		}));
 
 		return {
@@ -57,9 +49,53 @@ export const fetchStockInfo = createServerFn({ method: 'GET' })
 			state: profile?.state ?? '',
 			zip: profile?.zip ?? '',
 			dailyPrices,
-			dividends,
+			dividends: dividendChart,
 		};
 	});
+
+const dividendSchema = z.array(
+	z.object({
+		date: z.iso.date(),
+		declarationDate: z.iso.date().nullish(),
+		recordDate: z.iso.date().nullish(),
+		paymentDate: z.iso.date().nullish(),
+		unadjustedValue: z.number(),
+		currency: z.string(),
+	})
+);
+
+const exchanges: Record<string, string> = {
+	L: 'LSE',
+	T: 'TSE',
+	DE: 'XETRA',
+	HK: 'HK',
+	AX: 'AU',
+	TO: 'TO',
+};
+
+async function fetchDividends(symbol: string): Promise<Dividend[] | null> {
+	const [ticker, suffix] = symbol.split('.');
+	const exchange = suffix ? exchanges[suffix] : 'US';
+	if (!exchange) return null;
+
+	try {
+		const response = await fetch(
+			`https://eodhd.com/api/div/${encodeURIComponent(ticker)}.${exchange}?api_token=demo&fmt=json`
+		);
+		if (!response.ok) return null;
+
+		return dividendSchema.parse(await response.json()).map((d) => ({
+			exDate: d.date,
+			declarationDate: d.declarationDate ?? null,
+			recordDate: d.recordDate ?? null,
+			paymentDate: d.paymentDate ?? null,
+			amount: d.unadjustedValue,
+			currency: d.currency,
+		}));
+	} catch {
+		return null;
+	}
+}
 
 function formatDate(date: Date): string {
 	return DateTime.fromJSDate(date).toISODate() ?? '';
